@@ -13,7 +13,7 @@
   --color-ink-2: #1E293B;          /* Neutral - Oscuro 2 */
   --color-muted: #334155;
   --color-muted-2: #74748B;        /* Neutral - Oscuro 4 */
-  --color-placeholder: #94A3B8;    /* Neutral - Claro 5 */
+  --color-placeholder: #5B6B8C;    /* Ajustado por contraste (WCAG 1.4.3); Figma: #94A3B8 */
   --color-surface: #F8FAFC;        /* Neutral - Claro 1 */
   --color-warning: #FEF3C7;
   --color-white: #FFFFFF;
@@ -22,8 +22,8 @@
   --color-navy: #061750;           /* Títulos de encabezado y tarjetas */
   --color-secondary: #7C3AED;      /* Secundario 1 (miga activa) */
   --color-secondary-btn: #821FF4;  /* Botón "Limpiar filtros" */
-  --color-text-soft: #617198;      /* Descripciones de tarjetas */
-  --color-breadcrumb: #7A89A8;
+  --color-text-soft: #5B6B8C;      /* Descripciones de tarjetas (ajustado por contraste; Figma: #617198) */
+  --color-breadcrumb: #5B6B8C;     /* Ajustado por contraste (WCAG 1.4.3); Figma: #7A89A8 */
   --color-line: #E8EDF5;           /* Línea inferior del encabezado */
   --color-input: #F5F7FB;          /* Fondo del buscador */
   --color-arrow-bg: #E8F3FF;       /* Círculo de la flecha en tarjetas */
@@ -253,7 +253,7 @@ body {
     font-family: 'Roboto', var(--font-main);
     font-weight: 700;
     font-size: 14px;
-    color: var(--color-primary-2);
+    color: var(--color-primary);
     margin: 0;
 }
 
@@ -407,11 +407,9 @@ body {
     color: var(--color-breadcrumb);
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 2px;
-    padding: 12px 2px 11px;
-    white-space: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
+    padding: 8px 2px 7px;
 }
 
 .breadcrumb::-webkit-scrollbar {
@@ -419,6 +417,9 @@ body {
 }
 
 .breadcrumb a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
     color: var(--color-breadcrumb);
     text-decoration: none;
 }
@@ -995,13 +996,17 @@ body {
     padding: 24px;
     background-color: rgba(15, 23, 42, 0.24);
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
-    transition: opacity 0.2s ease;
+    /* Cerrada: invisible y fuera del orden de tabulación al terminar el desvanecido */
+    transition: opacity 0.2s ease, visibility 0s linear 0.2s;
 }
 
 .overlay.is-open {
     opacity: 1;
+    visibility: visible;
     pointer-events: auto;
+    transition: opacity 0.2s ease;
 }
 
 .detail-modal {
@@ -1021,6 +1026,13 @@ body {
 
 .overlay.is-open .detail-modal {
     transform: none;
+}
+
+/* Contenido generado al abrir el detalle del ítem */
+.detail-body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
 }
 
 .detail-header {
@@ -1240,4 +1252,73 @@ body {
         from { opacity: 0; transform: translateX(14px); }
         to { opacity: 1; transform: none; }
     }
+}
+
+/* =========================================
+   ACCESIBILIDAD (revisión WCAG 2.2)
+   ========================================= */
+
+/* Texto solo para lectores de pantalla */
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* Foco visible y consistente en todos los controles (WCAG 2.4.7) */
+.btn-back:focus-visible,
+.breadcrumb a:focus-visible,
+.btn-info:focus-visible,
+.btn-close:focus-visible,
+.search-input:focus-visible {
+    outline: 2px solid var(--color-primary-2);
+    outline-offset: 2px;
+}
+
+.breadcrumb a:focus-visible {
+    border-radius: 4px;
+}
+
+/* El botón de información ya no está dentro de la leyenda */
+.item-head {
+    min-height: 36px;
+    padding-right: 48px;
+    box-sizing: border-box;
+}
+
+.item-card > .btn-info {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    margin: 0;
+}
+
+/* Ítem sin responder: además del color, un mensaje de texto (WCAG 1.4.1) */
+.item-missing-msg {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 12px;
+    font: 600 13px/1.2 var(--font-main);
+    color: #92400E;
+}
+
+.item-missing-msg::before {
+    content: "!";
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background-color: #B45309;
+    color: var(--color-white);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: 700 12px/1 var(--font-main);
 }

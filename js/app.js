@@ -26,22 +26,27 @@ const params = new URLSearchParams(window.location.search);
 /* --- 1. TOAST: mensaje breve de respuesta --- */
 let toastTimer;
 
+// La región de estado existe desde que carga la página: si se crea en el mismo
+// momento que el mensaje, los lectores de pantalla no lo anuncian (WCAG 4.1.3).
+const toast = document.createElement('div');
+toast.className = 'toast';
+toast.setAttribute('role', 'status');
+document.body.appendChild(toast);
+
 function showToast(message) {
-    let toast = document.querySelector('.toast');
-    if (!toast) {
-        toast = document.createElement('div');
-        toast.className = 'toast';
-        toast.setAttribute('role', 'status');
-        document.body.appendChild(toast);
-    }
     toast.textContent = message;
     toast.classList.add('is-visible');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 2600);
+    toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 5000);
 }
 
 /* --- 2. OPCIONES AÚN NO DISPONIBLES --- */
 // Las tarjetas fuera del alcance del módulo AVD avisan en lugar de llevar a un enlace roto.
+document.querySelectorAll('[data-coming-soon]').forEach((card) => {
+    card.setAttribute('aria-disabled', 'true');
+    card.insertAdjacentHTML('beforeend', '<span class="sr-only">. Disponible próximamente</span>');
+});
+
 document.addEventListener('click', (event) => {
     const card = event.target.closest('[data-coming-soon]');
     if (!card) return;
@@ -65,11 +70,23 @@ function filterList(list) {
 
     const empty = document.querySelector(`[data-empty-for="${list.id}"]`);
     if (empty) empty.classList.toggle('is-visible', visible === 0);
+
+    const status = document.querySelector(`[data-status-for="${list.id}"]`);
+    if (status) {
+        status.textContent = !query ? ''
+            : visible === 0 ? (empty ? empty.textContent : 'Sin resultados')
+            : `${visible} ${visible === 1 ? 'resultado' : 'resultados'}`;
+    }
 }
 
 document.querySelectorAll('[data-search]').forEach((input) => {
     const list = document.getElementById(input.dataset.search);
     if (!list) return;
+    const status = document.createElement('p');
+    status.className = 'sr-only';
+    status.setAttribute('role', 'status');
+    status.dataset.statusFor = list.id;
+    list.after(status);
     input.addEventListener('input', () => {
         list.dataset.query = input.value;
         filterList(list);
@@ -100,23 +117,73 @@ const lastList = store.get('lastList');
 if (lastList) document.querySelectorAll('[data-back-list]').forEach((link) => { link.href = lastList; });
 
 /* --- 5. VENTANAS SUPERPUESTAS (abrir / cerrar) --- */
+// Accesibilidad (ACC-01 y ACC-02):
+// - Cerrada, la ventana es "inert": sus controles no reciben el foco del teclado
+//   mientras está oculta para las tecnologías de asistencia.
+// - Abierta, el contenido de fondo se vuelve "inert" y el foco queda confinado
+//   en la ventana (Tab y Shift+Tab circulan dentro de ella).
+// - Al cerrar, el foco regresa al botón que la abrió.
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 let lastFocus = null;
+let activeOverlay = null;
+
+const setInert = (element, value) => {
+    element.inert = value;
+    element.toggleAttribute('inert', value);
+};
+
+// Todo lo que está fuera de la ventana abierta (pantalla principal, avisos, etc.)
+const backgroundOf = (overlay) => [...document.body.children]
+    .filter((el) => el !== overlay && el.tagName !== 'SCRIPT' && !el.classList.contains('toast'));
+
+document.querySelectorAll('.overlay').forEach((overlay) => {
+    overlay.setAttribute('aria-hidden', 'true');
+    setInert(overlay, true);
+});
 
 function openModal(id) {
     const overlay = document.getElementById(id);
-    if (!overlay) return;
+    if (!overlay || overlay === activeOverlay) return;
     lastFocus = document.activeElement;
-    overlay.classList.add('is-open');
+    activeOverlay = overlay;
+    setInert(overlay, false);
     overlay.setAttribute('aria-hidden', 'false');
-    const closeBtn = overlay.querySelector('[data-close]');
-    if (closeBtn) setTimeout(() => closeBtn.focus(), 60);
+    overlay.classList.add('is-open');
+    backgroundOf(overlay).forEach((el) => setInert(el, true));
+    const first = overlay.querySelector('[data-close]') || overlay.querySelector(FOCUSABLE);
+    if (first) first.focus();
 }
 
 function closeModal(overlay) {
-    if (!overlay) return;
+    if (!overlay || !overlay.classList.contains('is-open')) return;
     overlay.classList.remove('is-open');
     overlay.setAttribute('aria-hidden', 'true');
-    if (lastFocus) lastFocus.focus();
+    setInert(overlay, true);
+    backgroundOf(overlay).forEach((el) => setInert(el, false));
+    activeOverlay = null;
+    if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+    lastFocus = null;
+}
+
+// Confinamiento del foco dentro de la ventana activa
+function trapFocus(event) {
+    const dialog = activeOverlay.querySelector('[role="dialog"]') || activeOverlay;
+    const items = [...dialog.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+    if (!items.length) {
+        event.preventDefault();
+        return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    const inside = dialog.contains(document.activeElement);
+    if (event.shiftKey && (document.activeElement === first || !inside)) {
+        event.preventDefault();
+        last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !inside)) {
+        event.preventDefault();
+        first.focus();
+    }
 }
 
 document.addEventListener('click', (event) => {
@@ -135,7 +202,13 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeModal(document.querySelector('.overlay.is-open'));
+    if (!activeOverlay) return;
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        closeModal(activeOverlay);
+    } else if (event.key === 'Tab') {
+        trapFocus(event);
+    }
 });
 
 /* --- 6. FORMULARIO CONTINUO DE LAS ESCALAS --- */
@@ -170,15 +243,26 @@ function initForm() {
         const index = input.name.replace('item-', '');
         answers[index] = Number(input.value);
         store.set(answersKey(scaleKey), answers);
-        input.closest('.item-card').classList.remove('is-missing');
+        const card = input.closest('.item-card');
+        card.classList.remove('is-missing');
+        const msg = card.querySelector('.item-missing-msg');
+        if (msg) msg.remove();
     });
 
     // 3) Si viene de "Volver a mis respuestas", marcar los ítems pendientes
     if (params.get('revisar') === 'faltantes') {
         const missing = missingItems(scaleKey, answers);
-        missing.forEach((i) => document.getElementById(`item-${i}`).classList.add('is-missing'));
+        missing.forEach((i) => {
+            const card = document.getElementById(`item-${i}`);
+            card.classList.add('is-missing');
+            card.querySelector('.item-desc').insertAdjacentHTML('afterend', '<p class="item-missing-msg">Falta responder este ítem</p>');
+        });
         if (missing.length) {
-            setTimeout(() => document.getElementById(`item-${missing[0]}`).scrollIntoView({ behavior: 'smooth', block: 'center' }), 150);
+            const first = document.getElementById(`item-${missing[0]}`);
+            setTimeout(() => {
+                first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                first.querySelector('input[type="radio"]').focus({ preventScroll: true });
+            }, 150);
             showToast(`Faltan ${missing.length} ${missing.length === 1 ? 'ítem' : 'ítems'} por responder`);
         }
     }
@@ -190,16 +274,21 @@ function initForm() {
         const item = scale.items[btn.dataset.item];
         const selected = answers[btn.dataset.item];
         const modal = document.getElementById('modal-detalle');
-        modal.querySelector('.detail-title').textContent = item.name;
-        modal.querySelector('.detail-desc').textContent = item.desc;
-        modal.querySelector('.criteria-list').innerHTML = item.criteria.map((c) => `
-            <li class="criterion${c.points === selected ? ' is-current' : ''}">
-                <div class="criterion-head">
-                    <strong>${c.label}</strong>
-                    <span class="points">${c.points} ${c.points === 1 ? 'punto' : 'puntos'}</span>
-                </div>
-                <p>${c.text}</p>
-            </li>`).join('');
+        // El contenido se genera al abrir, así no quedan encabezados vacíos en la página
+        modal.querySelector('.detail-body').innerHTML = `
+            <h2 class="detail-title" id="detalle-titulo">${item.name}</h2>
+            <p class="detail-desc">${item.desc}</p>
+            <h3 class="detail-subtitle">Criterios de puntuación</h3>
+            <ul class="criteria-list">${item.criteria.map((c) => `
+                <li class="criterion${c.points === selected ? ' is-current' : ''}">
+                    <div class="criterion-head">
+                        <strong>${c.label}</strong>
+                        <span class="points">${c.points} ${c.points === 1 ? 'punto' : 'puntos'}</span>
+                    </div>
+                    <p>${c.text}</p>
+                </li>`).join('')}
+            </ul>`;
+        modal.querySelector('[role="dialog"]').setAttribute('aria-labelledby', 'detalle-titulo');
         openModal('modal-detalle');
     });
 
