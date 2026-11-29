@@ -45,8 +45,8 @@
   --radius-button: 16px;
 
   /* --- TIPOGRAFÍA (Colección: NeuroEval / Prototipo) --- */
-  --font-main: 'Inter', system-ui, sans-serif;
-  --font-scale: 'Nunito Sans', 'Inter', sans-serif;
+  --font-main: 'Montserrat', system-ui, sans-serif;
+  --font-scale: 'Montserrat', sans-serif;
   --font-accent: 'Montserrat', sans-serif;
   --text-h1: 800 28px/1.2 var(--font-main);        /* Encabezados H1 */
   --text-h3: 600 18px/1.2 var(--font-main);        /* Encabezados H3 */
